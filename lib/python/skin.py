@@ -776,6 +776,9 @@ class AttributeParser:
 		ptr = loadPixmap(name, self.desktop)
 		self.guiObject.setPointer(1, ptr, pos)
 
+	def hidePointerOnZeroLength(self, value):
+		self.guiObject.setHidePointerOnZeroLength(int(parseBoolean("hidePointerOnZeroLength", value)))
+
 	def shadowOffset(self, value):
 		self.guiObject.setShadowOffset(parsePosition(value, self.scaleTuple))
 
@@ -871,7 +874,7 @@ def loadSingleSkinData(desktop, screenID, domSkin, pathSkin, scope=SCOPE_CURRENT
 				parameters["PartnerBoxE1TimerTime"] = applySkinFactor(0, 50, 170, 20)
 				parameters["PartnerBoxE2TimerIcon"] = applySkinFactor(510, 5, 20, 20)
 				parameters["PartnerBoxE2TimerIconRepeat"] = applySkinFactor(510, 30, 20, 20)
-				parameters["PartnerBoxE2TimerState"] = applySkinFactor(150, 50, 150, 20)
+				parameters["PartnerBoxE2TimerState"] = applySkinFactor(150, 50, 150, 22)
 				parameters["PartnerBoxE2TimerTime"] = applySkinFactor(0, 50, 150, 20)
 				parameters["PartnerBoxEntryListName"] = applySkinFactor(5, 0, 150, 25)
 				parameters["PartnerBoxEntryListIP"] = applySkinFactor(120, 0, 150, 25)

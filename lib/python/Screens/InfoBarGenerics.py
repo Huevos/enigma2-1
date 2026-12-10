@@ -38,6 +38,7 @@ from ServiceReference import ServiceReference, isPlayableForCur
 
 from Tools.ASCIItranslit import legacyEncode
 from Tools.Directories import fileExists, getRecordingFilename, moveFiles
+from Tools import Notifications
 from Tools.Notifications import AddPopup, AddNotificationWithCallback, current_notifications, lock, notificationAdded, notifications, RemovePopup
 
 from enigma import eTimer, eServiceCenter, eDVBServicePMTHandler, iServiceInformation, iPlayableService, eServiceReference, eEPGCache, eActionMap, getDesktop, eDVBDB
@@ -144,19 +145,18 @@ def reload_whitelist_bouquets():
 reload_whitelist_vbi()
 reload_whitelist_bouquets()
 
-class InfoBarStreamRelay:
+class InfoBarWhitelists:
 
-	FILENAME = "/etc/enigma2/whitelist_streamrelay"
-
-	def __init__(self):
-		self.__srefs = self.__sanitizeData(open(self.FILENAME, 'r').readlines()) if os.path.isfile(self.FILENAME) else []
+	def __init__(self, filename):
+		self.filename = filename
+		self.__srefs = self.__sanitizeData(open(self.filename, 'r').readlines()) if os.path.isfile(self.filename) else []
 
 	def __sanitizeData(self, data):
 		return list(set([line.strip() for line in data if line and isinstance(line, str) and match("^(?:[0-9A-F]+[:]){10}$", line.strip())])) if isinstance(data, list) else []
 
 	def __saveToFile(self):
 		self.__srefs.sort(key=lambda ref: (int((x := ref.split(":"))[6], 16), int(x[5], 16), int(x[4], 16), int(x[3], 16)))
-		open(self.FILENAME, 'w').write('\n'.join(self.__srefs))
+		open(self.filename, 'w').write('\n'.join(self.__srefs))
 
 	def splitref(self, ref):
 		ref = ref.split(":")
@@ -183,7 +183,7 @@ class InfoBarStreamRelay:
 
 	def streamrelayChecker(self, playref):
 		is_stream_relay = False
-		if config.softcsa.useStreamRelayWhitelist.value:
+		if config.streamrelay.useWhitelist.value:
 			playrefstring, renamestring = self.splitref(playref.toString())
 			if '%3a//' not in playrefstring and playrefstring in self.__srefs:
 				url = "http://%s:%s/" % (config.misc.softcam_streamrelay_url.getHTML(), config.misc.softcam_streamrelay_port.value)
@@ -197,11 +197,24 @@ class InfoBarStreamRelay:
 				playref.setCompareSref(playrefstring, True)
 		return playref, is_stream_relay
 
+	def softCSAChecker(self, playref):
+		config.misc.softcam_use_softcsa.value = False
+		if config.misc.softcam_softcsa.value == 1:
+			playrefstring, renamestring = self.splitref(playref.toString())
+			playref = eServiceReference("%s:%s" % (playrefstring.replace(":", "%3a"), renamestring or ServiceReference(playref).getServiceName()))
+			if playrefstring in self.__srefs:
+				print(f"[{self.__class__.__name__}] Play service {playref.toString()} via softcsa")
+				config.misc.softcam_use_softcsa.value = True
+			else:
+				print(f"[{self.__class__.__name__}] Play service {playref.toString()} via hw descrambling")
+		return
+
 	def checkService(self, service):
 		return service and self.splitref(service.toString())[0] in self.__srefs
 
 
-streamrelay = InfoBarStreamRelay()
+streamrelay = InfoBarWhitelists("/etc/enigma2/whitelist_streamrelay")
+softcsa = InfoBarWhitelists("/etc/enigma2/whitelist_softcsa")
 
 
 class subservice:
@@ -435,9 +448,11 @@ class InfoBarShowHide(InfoBarScreenSaver):
 			self.toggleViews()
 
 	def toggleViews(self):
+		value = config.usage.long_ok_to_toggle_alternative_screens.value
 		if self.shown:
-			self.toggleInfoBarAddon()
-		else:
+			if value in ("infobaradds", "both"):
+				self.toggleInfoBarAddon()
+		elif value in ("secondinfobarsimple", "both"):
 			self.toggleSecondInfoBar()
 
 	def toggleSecondInfoBar(self):
@@ -524,6 +539,7 @@ class InfoBarShowHide(InfoBarScreenSaver):
 			if not (hasattr(self, "hotkeyGlobal") and self.hotkeyGlobal("info") != 0):
 				self.showDefaultEPG()
 		elif self.actualSecondInfoBarScreen and config.usage.show_second_infobar.value != "no" and not self.actualSecondInfoBarScreen.shown:
+			self.actualSecondInfoBarScreen = config.usage.show_simple_second_infobar.value and self.secondInfoBarScreenSimple.skinAttributes and self.secondInfoBarScreenSimple or self.secondInfoBarScreen
 			self.show()
 			self.actualSecondInfoBarScreen.show()
 			self.startHideTimer()
@@ -574,6 +590,9 @@ class InfoBarShowHide(InfoBarScreenSaver):
 
 	def checkStreamrelay(self, service):
 		return streamrelay.checkService(service)
+
+	def checkSoftcsa(self, service):
+		return softcsa.checkService(service)
 
 	def showHideVBI(self):
 		if self.checkHideVBI():
@@ -758,6 +777,8 @@ class InfoBarNumberZap:
 		self.toggleSeekStatus = False
 
 	def toggleSeek(self):
+		if config.usage.ok_is_channelselection.value and config.usage.long_ok_to_toggle_alternative_screens.value != "no":
+			return 0  # let InfobarShowHideActions handle long EXIT
 		self.seekable = self.getSeek()
 		if self.seekable:
 			self.toggleSeekStatus = not self.toggleSeekStatus

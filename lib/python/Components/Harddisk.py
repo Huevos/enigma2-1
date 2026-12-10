@@ -566,11 +566,19 @@ class HarddiskManager:
 
 	def getBlockDevInfo(self, blockdev):
 		devpath = "/sys/block/" + blockdev
+		physdev = os.path.exists(devpath)
+		if physdev:
+			dev = blockdev
+			part = None
+		else:
+			dev, part = self.splitDeviceName(blockdev)
+			devpath = "/sys/block/" + dev
 		error = False
 		removable = False
 		blacklisted = False
 		is_cdrom = False
 		is_mmc = False
+		medium_found = False
 		partitions = []
 		try:
 			if os.path.exists(devpath + "/removable"):
@@ -599,22 +607,27 @@ class HarddiskManager:
 				except IOError:
 					error = True
 			# check for partitions
-			if not is_cdrom and not is_mmc and os.path.exists(devpath):
+			if not part and not is_cdrom and not is_mmc and os.path.exists(devpath):
 				for partition in os.listdir(devpath):
 					if partition[0:len(blockdev)] != blockdev:
 						continue
 					partitions.append(partition)
 			else:
 				self.cd = blockdev
+			# check if there is a medium
+			line = readFile(devpath + '/size')
+			if line and int(line) > 0:
+				medium_found = True
 		except IOError:
 			error = True
-		# check for medium
-		medium_found = True
-		try:
-			open("/dev/" + blockdev).close()
-		except IOError as err:
-			if err.errno == 159: # no medium present
-				medium_found = False
+
+		# check if it can be accessed
+		if medium_found:
+			try:
+				open("/dev/" + blockdev).close()
+			except IOError as err:
+				if err.errno == 159: # no medium present
+					medium_found = False
 
 		return error, blacklisted, removable, is_cdrom, partitions, medium_found
 

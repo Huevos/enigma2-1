@@ -93,6 +93,24 @@ def InitUsageConfig():
 	config.usage.oldstyle_channel_select_controls = ConfigYesNo(default=False)
 	config.usage.zap_with_ch_buttons = ConfigYesNo(default=False)
 	config.usage.ok_is_channelselection = ConfigYesNo(default=False)
+
+	def getAlternativeInfoBarChoices():
+		from skin import findSkinScreen
+		simple = findSkinScreen("SecondInfoBarSimple")
+		adds = findSkinScreen("InfoBarAdds")
+		choices = [("no", _("No"))]
+		if adds and simple:
+			choices.append(("infobaradds", _("Additional information on infobar")))
+			choices.append(("secondinfobarsimple", _("Simple second infobar")))
+			choices.append(("both", _("Both panels")))
+		elif adds:
+			choices.append(("infobaradds", _("Yes")))
+		elif simple:
+			choices.append(("secondinfobarsimple", _("Yes")))
+		default = "both" if adds and simple else "infobaradds" if adds else "secondinfobarsimple" if simple else "no"
+		return {"default": default, "choices": choices}
+	config.usage.long_ok_to_toggle_alternative_screens = ConfigSelection(**getAlternativeInfoBarChoices())
+
 	config.usage.changebouquet_set_history = ConfigYesNo(default=False)
 	config.usage.volume_instead_of_channelselection = ConfigYesNo(default=False)
 	config.usage.channelselection_preview = ConfigYesNo(default=False)
@@ -163,9 +181,10 @@ def InitUsageConfig():
 		("flat+remotegroups", _("Flat by key group on remote"))])
 
 	config.usage.startup_to_standby = ConfigSelection(default="no", choices=[
-		("no", _("no")),
-		("yes", _("yes")),
-		("except", _("No, except Wakeup timer"))])
+		("no", _("No")),
+		("except", _("Yes, only wake-up timers")),
+		("yes", _("Yes, after cold start only")),
+		("restart", _("Yes, always"))])
 
 	config.usage.wakeup_enabled = ConfigSelection(default="no", choices=[
 		("no", _("no")),
@@ -544,6 +563,11 @@ def InitUsageConfig():
 	config.usage.keytrans = ConfigText(default=keytranslation)
 	config.usage.alternative_imagefeed = ConfigText(default="", fixed_size=False)
 
+	choicelist = []
+	for i in range(1, 7):
+		choicelist.append(("%d" % i, "%d" % i))
+	config.misc.longkey_threshold = ConfigSelection(default="4", choices=choicelist)
+
 	config.seek = ConfigSubsection()
 	config.seek.selfdefined_13 = ConfigNumber(default=15)
 	config.seek.selfdefined_46 = ConfigNumber(default=60)
@@ -826,10 +850,18 @@ def InitUsageConfig():
 	config.misc.softcam_streamrelay_port = ConfigInteger(default=17999, limits=(0, 65535))
 	config.misc.softcam_streamrelay_delay = ConfigSelectionNumber(min=0, max=2000, stepwidth=50, default=100, wraparound=True)
 
+	config.misc.softcam_softcsa = ConfigSelection(default=0, choices=[
+		(0, _("Off")),
+		(1, _("Whitelist")),
+		(2, _("Auto"))
+	])
+	config.misc.softcam_use_softcsa = ConfigYesNo(default=False)
+
 	config.softcsa = ConfigSubsection()
 	config.softcsa.decoderRelease = ConfigSelection(default=0, choices=[
-		(0, _("Quick")),
-		(1, _("Normal"))
+			(0, _("Quick")),
+			(1, _("Normal")),
+			(2, _("Aggressive"))
 	])
 	config.softcsa.syncMode = ConfigSelection(default=0, choices=[
 		(0, _("Automatic")),
@@ -843,8 +875,9 @@ def InitUsageConfig():
 		default=0,
 		choices=[(0, _("Disabled"))] + [(x, _("%d ms") % x) for x in range(100, 2001, 100)]
 	)
-	config.softcsa.useStreamRelayWhitelist = ConfigYesNo(default=True)
 
+	config.streamrelay = ConfigSubsection()
+	config.streamrelay.useWhitelist = ConfigYesNo(default=False)
 
 	config.ntp = ConfigSubsection()
 
